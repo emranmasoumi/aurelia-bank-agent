@@ -3,7 +3,6 @@ import {
   ArrowUpRight,
   CalendarDays,
   LoaderCircle,
-  Plus,
   RefreshCw,
 } from 'lucide-react'
 
@@ -13,7 +12,7 @@ import Topbar from './components/layout/Topbar'
 import StatCards from './components/dashboard/StatCards'
 import LoanStatusChart from './components/dashboard/LoanStatusChart'
 import RecentApplications from './components/dashboard/RecentApplications'
-import AgentActivity from './components/dashboard/AgentActivity'
+import AssessmentPanel from './components/dashboard/AssessmentPanel'
 
 import { useDashboard } from './hooks/useDashboard'
 import type { LoanApplication } from './types/dashboard'
@@ -26,14 +25,10 @@ function App() {
   const { data, loading, error, reload } = useDashboard()
 
   const pageDescriptions: Record<string, string> = {
-    Dashboard: 'Your lending operations at a glance',
-    'Loan Applications': 'Manage and review loan applications',
-    Customers: 'Customer information and profiles',
-    'Document Center': 'Review and manage supporting documents',
-    'AI Assessment': 'AI-assisted credit assessment workspace',
-    'Agent Activity': 'Monitor AI agent execution and workflows',
-    'Reports & Analytics': 'Operational reports and insights',
-    Settings: 'Manage your workspace preferences',
+    Dashboard: 'Loan portfolio overview',
+    Applications: 'Review and manage loan applications',
+    'AI Assessments': 'Review AI-generated loan assessments',
+    'Credit Policy': 'Bank credit policy and knowledge base',
   }
 
   return (
@@ -43,7 +38,7 @@ function App() {
         onNavigate={setActiveItem}
       />
 
-      <div className="min-h-screen md:ml-[260px]">
+      <div className="min-h-screen md:ml-[240px]">
         <Topbar
           title={activeItem}
           subtitle={pageDescriptions[activeItem]}
@@ -55,26 +50,20 @@ function App() {
               <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div>
                   <h1 className="text-[25px] font-semibold tracking-tight text-[#102A43]">
-                    Good morning, Emma
+                    Loan portfolio overview
                   </h1>
                   <p className="mt-1 text-xs text-slate-500">
-                    Here&apos;s what&apos;s happening with your loan portfolio today.
+                    Current application volume and review status.
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-500">
-                    <CalendarDays size={14} />
-                    November 29, 2026
-                  </div>
-
-                  <button
-                    onClick={() => setActiveItem('Loan Applications')}
-                    className="flex h-9 items-center gap-2 rounded-lg bg-[#0070AD] px-4 text-xs font-medium text-white shadow-sm transition hover:bg-[#005D91]"
-                  >
-                    <Plus size={15} />
-                    New Application
-                  </button>
+                <div className="flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-500">
+                  <CalendarDays size={14} />
+                  {new Intl.DateTimeFormat('en-GB', {
+                    day: 'numeric',
+                    month: 'long',
+                    year: 'numeric',
+                  }).format(new Date())}
                 </div>
               </section>
 
@@ -140,14 +129,9 @@ function App() {
 
                   <StatCards stats={data.stats} />
 
-                  <section className="grid grid-cols-1 gap-5 xl:grid-cols-[1.05fr_0.95fr]">
-                    <LoanStatusChart
-                      segments={data.loanStatusSegments}
-                    />
-                    <AgentActivity
-                      activities={data.agentActivities}
-                    />
-                  </section>
+                  <LoanStatusChart
+                    segments={data.loanStatusSegments}
+                  />
 
                   <RecentApplications
                     applications={data.recentApplications}
@@ -166,13 +150,47 @@ function App() {
                 </span>
               </div>
             </>
+          ) : activeItem === 'Applications' ? (
+            <section className="space-y-5">
+              <div>
+                <h2 className="text-xl font-semibold text-[#102A43]">
+                  Loan applications
+                </h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  Applications retrieved from the Aurelia database.
+                </p>
+              </div>
+
+              {loading && !data ? (
+                <div className="rounded-xl border border-slate-200 bg-white p-8 text-sm text-slate-500">
+                  Loading applications...
+                </div>
+              ) : error && !data ? (
+                <div role="alert" className="rounded-xl border border-red-100 bg-white p-8">
+                  <p className="text-sm text-red-600">{error}</p>
+                  <button
+                    onClick={reload}
+                    className="mt-3 text-xs font-semibold text-[#0070AD] underline"
+                  >
+                    Try again
+                  </button>
+                </div>
+              ) : data ? (
+                <RecentApplications
+                  applications={data.recentApplications}
+                  onSelect={setSelectedApplication}
+                />
+              ) : null}
+            </section>
           ) : (
             <section className="rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-              <h1 className="text-xl font-semibold text-[#102A43]">
+              <h2 className="text-xl font-semibold text-[#102A43]">
                 {activeItem}
-              </h1>
+              </h2>
               <p className="mt-2 text-sm text-slate-500">
-                This workspace is planned for a future development phase.
+                {activeItem === 'AI Assessments'
+                  ? 'AI-generated assessments and human review will appear here.'
+                  : 'The bank credit policy and its searchable knowledge base will appear here.'}
               </p>
               <button
                 onClick={() => setActiveItem('Dashboard')}
@@ -187,14 +205,14 @@ function App() {
 
       {selectedApplication && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#102A43]/40 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#102A43]/40 p-4 backdrop-blur-sm sm:items-center"
           onClick={() => setSelectedApplication(null)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="application-dialog-title"
-            className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"
+            className="my-auto max-h-[calc(100vh-2rem)] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-start justify-between">
@@ -249,15 +267,18 @@ function App() {
               </div>
 
               <div className="rounded-lg bg-slate-50 p-4">
-                <span className="text-[10px] text-slate-400">Risk label (demo)</span>
+                <span className="text-[10px] text-slate-400">Risk assessment</span>
                 <p className="mt-1 text-sm font-medium text-slate-700">
                   {selectedApplication.riskLevel}
                 </p>
               </div>
             </div>
 
-            <p className="mt-5 text-[11px] leading-relaxed text-slate-400">
-              Demonstration data only. This view does not represent a real credit assessment or lending decision.
+            <AssessmentPanel applicationId={selectedApplication.id} />
+
+            <p className="mt-5 text-[10px] leading-relaxed text-slate-400">
+              Synthetic demonstration environment. AI risk categories are
+              indicative only and do not replace a human lending decision.
             </p>
 
             <button

@@ -1,6 +1,7 @@
-from datetime import date
-from decimal import Decimal
+from sqlalchemy import func, select
 
+from app.core.database import SessionLocal
+from app.models.banking import Customer, CustomerLoanApplication
 from app.schemas.application import (
     ApplicationStatus,
     LoanApplication,
@@ -9,88 +10,103 @@ from app.schemas.application import (
 
 
 class ApplicationRepository:
-    """Central data repository for loan applications.
+    """Reads loan applications and customer data from PostgreSQL."""
 
-    Temporary in-memory implementation.
-    Will later be replaced by PostgreSQL.
-    """
+    @staticmethod
+    def _to_schema(
+        application: CustomerLoanApplication,
+        customer: Customer,
+    ) -> LoanApplication:
+        try:
+            status = ApplicationStatus(application.application_status)
+        except ValueError:
+            status = ApplicationStatus.UNDER_REVIEW
 
-    def __init__(self) -> None:
-        self._applications: list[LoanApplication] = [
-            LoanApplication(
-                id="LN-2026-0048",
-                applicant="Olivia Bennett",
-                email="olivia.bennett@example.com",
-                loan_type="Personal Loan",
-                requested_amount=Decimal("25000"),
-                currency="EUR",
-                submitted_at=date(2026, 11, 28),
-                status=ApplicationStatus.UNDER_REVIEW,
-                risk_level=RiskLevel.LOW,
-                progress=75,
-            ),
-            LoanApplication(
-                id="LN-2026-0047",
-                applicant="James Anderson",
-                email="james.anderson@example.com",
-                loan_type="Home Loan",
-                requested_amount=Decimal("185000"),
-                currency="EUR",
-                submitted_at=date(2026, 11, 28),
-                status=ApplicationStatus.DOCUMENTS_REQUIRED,
-                risk_level=RiskLevel.MEDIUM,
-                progress=45,
-            ),
-            LoanApplication(
-                id="LN-2026-0046",
-                applicant="Sophia Martinez",
-                email="sophia.martinez@example.com",
-                loan_type="Personal Loan",
-                requested_amount=Decimal("12000"),
-                currency="EUR",
-                submitted_at=date(2026, 11, 27),
-                status=ApplicationStatus.READY_FOR_DECISION,
-                risk_level=RiskLevel.LOW,
-                progress=95,
-            ),
-            LoanApplication(
-                id="LN-2026-0045",
-                applicant="William Thompson",
-                email="william.thompson@example.com",
-                loan_type="Business Loan",
-                requested_amount=Decimal("75000"),
-                currency="EUR",
-                submitted_at=date(2026, 11, 27),
-                status=ApplicationStatus.UNDER_REVIEW,
-                risk_level=RiskLevel.HIGH,
-                progress=60,
-            ),
-            LoanApplication(
-                id="LN-2026-0044",
-                applicant="Isabella Wilson",
-                email="isabella.wilson@example.com",
-                loan_type="Auto Loan",
-                requested_amount=Decimal("18000"),
-                currency="EUR",
-                submitted_at=date(2026, 11, 26),
-                status=ApplicationStatus.COMPLETED,
-                risk_level=RiskLevel.LOW,
-                progress=100,
-            ),
+        return LoanApplication(
+            id=application.application_id,
+            applicant=f"{customer.first_name} {customer.last_name}",
+            email=customer.email,
+            loan_type=application.loan_type,
+            requested_amount=application.requested_amount,
+            currency=application.currency,
+            submitted_at=application.submitted_at,
+            status=status,
+            risk_level=RiskLevel.UNASSESSED,
+            progress=0,
+        )
+
+    def get_all(
+        self,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> list[LoanApplication]:
+        statement = (
+            select(CustomerLoanApplication, Customer)
+            .join(
+                Customer,
+                Customer.customer_id == CustomerLoanApplication.customer_id,
+            )
+            .order_by(
+                CustomerLoanApplication.submitted_at.desc(),
+                CustomerLoanApplication.application_id,
+            )
+            .limit(limit)
+            .offset(offset)
+        )
+
+        with SessionLocal() as session:
+            rows = session.execute(statement).all()
+
+        return [
+            self._to_schema(application, customer)
+            for application, customer in rows
         ]
 
-    def get_all(self) -> list[LoanApplication]:
-        return list(self._applications)
-
     def get_by_id(self, application_id: str) -> LoanApplication | None:
-        return next(
-            (
-                application
-                for application in self._applications
-                if application.id == application_id
-            ),
-            None,
+        statement = (
+            select(CustomerLoanApplication, Customer)
+            .join(
+                Customer,
+                Customer.customer_id == CustomerLoanApplication.customer_id,
+            )
+            .where(
+                CustomerLoanApplication.application_id == application_id
+            )
         )
+
+        with SessionLocal() as session:
+            row = session.execute(statement).first()
+
+        if row is None:
+            return None
+
+        application, customer = row
+        return self._to_schema(application, customer)
+
+    def get_total_count(self) -> int:
+        statement = select(func.count()).select_from(
+            CustomerLoanApplication
+        )
+
+        with SessionLocal() as session:
+            return session.execute(statement).scalar_one()
+
+    def get_status_counts(self) -> dict[str, int]:
+        statement = (
+            select(
+                CustomerLoanApplication.application_status,
+                func.count(),
+            )
+            .group_by(CustomerLoanApplication.application_status)
+        )
+
+        with SessionLocal() as session:
+            rows = session.execute(statement).all()
+
+        return {
+            str(status): count
+            for status, count in rows
+        }
 
 
 application_repository = ApplicationRepository()

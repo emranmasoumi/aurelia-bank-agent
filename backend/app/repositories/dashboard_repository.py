@@ -7,58 +7,43 @@ from app.schemas.dashboard import (
 
 
 class DashboardRepository:
-    """Provides aggregated dashboard data."""
+    """Builds dashboard data from the live application database."""
 
     def get_stats(self) -> DashboardStats:
+        counts = application_repository.get_status_counts()
+
         return DashboardStats(
-            total_applications=248,
-            under_review=86,
-            pending_documents=32,
-            ready_for_decision=24,
+            total_applications=application_repository.get_total_count(),
+            under_review=counts.get("Under Review", 0),
+            pending_documents=counts.get("Documents Required", 0),
+            ready_for_decision=counts.get("Ready for Decision", 0),
         )
 
     def get_loan_status_segments(self) -> list[LoanStatusSegment]:
+        counts = application_repository.get_status_counts()
+
+        labels = [
+            "Under Review",
+            "Documents Required",
+            "Ready for Decision",
+            "Completed",
+        ]
+
         return [
-            LoanStatusSegment(label="Under Review", count=86),
-            LoanStatusSegment(label="Documents Required", count=32),
-            LoanStatusSegment(label="Ready for Decision", count=24),
-            LoanStatusSegment(label="Completed", count=106),
+            LoanStatusSegment(
+                label=label,
+                count=counts.get(label, 0),
+            )
+            for label in labels
         ]
 
     def get_recent_applications(self):
-        return application_repository.get_all()[:5]
+        return application_repository.get_all(limit=20, offset=0)
 
     def get_agent_activities(self) -> list[AgentActivityItem]:
-        return [
-            AgentActivityItem(
-                id="ACT-001",
-                title="Document verification completed",
-                description="Income statement verified for LN-2026-0048",
-                timestamp="2 minutes ago",
-                status="completed",
-            ),
-            AgentActivityItem(
-                id="ACT-002",
-                title="Financial assessment running",
-                description="Calculating debt-to-income ratio",
-                timestamp="5 minutes ago",
-                status="running",
-            ),
-            AgentActivityItem(
-                id="ACT-003",
-                title="Additional documents requested",
-                description="Proof of employment required for LN-2026-0047",
-                timestamp="18 minutes ago",
-                status="pending",
-            ),
-            AgentActivityItem(
-                id="ACT-004",
-                title="Policy knowledge retrieved",
-                description="Relevant lending policy sections identified",
-                timestamp="32 minutes ago",
-                status="completed",
-            ),
-        ]
+        # Activity events will be returned here once real agent executions
+        # are persisted. Do not display fabricated activity.
+        return []
 
 
 dashboard_repository = DashboardRepository()

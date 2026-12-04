@@ -13,6 +13,7 @@ class ApplicationStatus(str, Enum):
 
 
 class RiskLevel(str, Enum):
+    UNASSESSED = "Unassessed"
     LOW = "Low"
     MEDIUM = "Medium"
     HIGH = "High"
@@ -29,8 +30,8 @@ class LoanApplication(BaseModel):
     currency: str = "EUR"
     submitted_at: date
     status: ApplicationStatus
-    risk_level: RiskLevel
-    progress: int = Field(ge=0, le=100)
+    risk_level: RiskLevel = RiskLevel.UNASSESSED
+    progress: int = Field(default=0, ge=0, le=100)
 
 
 class LoanApplicationList(BaseModel):

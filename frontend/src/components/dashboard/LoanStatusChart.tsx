@@ -11,7 +11,19 @@ export default function LoanStatusChart({
   const radius = 65
   const circumference = 2 * Math.PI * radius
 
-  let accumulated = 0
+  const chartSegments = segments.reduce<
+    { segment: LoanStatusSegment; length: number; offset: number }[]
+  >((acc, segment) => {
+    const length =
+      total > 0 ? (segment.count / total) * circumference : 0
+
+    const offset =
+      acc.length > 0
+        ? acc[acc.length - 1].offset + acc[acc.length - 1].length
+        : 0
+
+    return [...acc, { segment, length, offset }]
+  }, [])
 
   return (
     <section className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
@@ -41,26 +53,20 @@ export default function LoanStatusChart({
               strokeWidth="17"
             />
 
-            {segments.map((segment) => {
-              const length = (segment.count / total) * circumference
-              const offset = accumulated
-              accumulated += length
-
-              return (
-                <circle
-                  key={segment.label}
-                  cx="90"
-                  cy="90"
-                  r={radius}
-                  fill="none"
-                  stroke={segment.color}
-                  strokeWidth="17"
-                  strokeDasharray={`${length} ${circumference - length}`}
-                  strokeDashoffset={-offset}
-                  strokeLinecap="butt"
-                />
-              )
-            })}
+            {chartSegments.map(({ segment, length, offset }) => (
+              <circle
+                key={segment.label}
+                cx="90"
+                cy="90"
+                r={radius}
+                fill="none"
+                stroke={segment.color}
+                strokeWidth="17"
+                strokeDasharray={`${length} ${circumference - length}`}
+                strokeDashoffset={-offset}
+                strokeLinecap="butt"
+              />
+            ))}
           </svg>
 
           <div className="absolute inset-0 flex flex-col items-center justify-center">

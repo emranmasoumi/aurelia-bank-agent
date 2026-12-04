@@ -26,3 +26,4 @@ langchain-google-genai==4.5.4
 SQLAlchemy==2.1.9
 psycopg[binary]==3.3.9
 pgvector==0.5.1
+docling==2.156.0

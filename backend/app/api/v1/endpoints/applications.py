@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Query
 
-from app.repositories.dashboard_repository import dashboard_repository
+from app.repositories.application_repository import application_repository
 from app.schemas.application import LoanApplication, LoanApplicationList
 
 router = APIRouter()
@@ -11,23 +11,25 @@ async def get_applications(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ):
-    applications = dashboard_repository.get_recent_applications()
+    applications = application_repository.get_all(
+        limit=limit,
+        offset=offset,
+    )
 
     return LoanApplicationList(
-        items=applications[offset:offset + limit],
-        total=len(applications),
+        items=applications,
+        total=application_repository.get_total_count(),
     )
 
 
 @router.get("/{application_id}", response_model=LoanApplication)
 async def get_application(application_id: str):
-    applications = dashboard_repository.get_recent_applications()
+    application = application_repository.get_by_id(application_id)
 
-    for application in applications:
-        if application.id == application_id:
-            return application
+    if application is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Application '{application_id}' not found",
+        )
 
-    raise HTTPException(
-        status_code=404,
-        detail=f"Application '{application_id}' not found",
-    )
+    return application

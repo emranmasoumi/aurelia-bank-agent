@@ -3,85 +3,104 @@ import logging
 from fastapi import APIRouter, HTTPException
 
 from app.agents.loan_assessment.graph import loan_assessment_graph
+from app.repositories.application_data_repository import (
+    application_data_repository,
+)
+from app.repositories.assessment_repository import assessment_repository
 from app.schemas.assessment import (
-    LoanAssessmentRequest,
-    LoanAssessmentResponse,
+    AssessmentDetailResponse,
+    AssessmentReviewRequest,
+    AssessmentReviewResponse,
+    AssessmentRunResponse,
 )
 
 router = APIRouter()
-
 logger = logging.getLogger(__name__)
 
 
 @router.post(
-    "/run",
-    response_model=LoanAssessmentResponse,
-    summary="Run preliminary loan assessment",
-    description=(
-        "Runs the loan assessment workflow, including financial analysis, "
-        "policy retrieval, and report generation. "
-        "A human reviewer must make the final lending decision."
-    ),
+    "/applications/{application_id}/run",
+    response_model=AssessmentRunResponse,
+    summary="Run an AI-assisted loan assessment",
 )
-def run_loan_assessment(
-    request: LoanAssessmentRequest,
-) -> LoanAssessmentResponse:
-    """
-    Execute the LangGraph loan assessment workflow.
-    """
+def run_application_assessment(application_id: str):
+    data = application_data_repository.get_assessment_data(application_id)
 
-    try:
-        # Convert validated Pydantic input into LangGraph state.
-        initial_state = {
-            "application": {
-                "id": request.application.id,
-                "applicant": request.application.applicant,
-                "loan_type": request.application.loan_type,
-                "requested_amount": request.application.requested_amount,
-            },
-            "financial_data": {
-                "monthly_income": request.financial_data.monthly_income,
-                "monthly_expenses": request.financial_data.monthly_expenses,
-                "existing_monthly_debt": (
-                    request.financial_data.existing_monthly_debt
-                ),
-                "annual_interest_rate": (
-                    request.financial_data.annual_interest_rate
-                ),
-                "loan_term_months": (
-                    request.financial_data.loan_term_months
-                ),
-            },
-            "documents_received": request.documents_received,
-        }
-
-        # Execute the complete LangGraph workflow.
-        result = loan_assessment_graph.invoke(initial_state)
-
-        assessment = result.get("assessment", {})
-
-        return LoanAssessmentResponse(
-            assessment=assessment,
-            report=result.get("report", ""),
-            report_source=result.get("report_source", "unknown"),
-            report_error=result.get("report_error", ""),
-            monthly_payment=result.get("monthly_payment"),
-            dti_ratio=result.get("dti_ratio"),
-            missing_documents=result.get("missing_documents", []),
-            policy_retrieval_status=result.get(
-                "policy_retrieval_status", "not_run"
-            ),
-            policy_retrieval_error=result.get(
-                "policy_retrieval_error", ""
-            ),
-            policy_sources=result.get("policy_sources", []),
-            errors=result.get("errors", []),
+    if data is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Application or linked bank account was not found.",
         )
 
-    except Exception:
-        logger.exception("Loan assessment execution failed.")
+    try:
+        result = loan_assessment_graph.invoke(data)
 
+        if result.get("errors"):
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "message": "Assessment input validation failed.",
+                    "errors": result["errors"],
+                },
+            )
+
+        saved = assessment_repository.create_assessment(
+            application_id,
+            result,
+        )
+
+        return AssessmentRunResponse(**saved)
+
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception(
+            "Assessment execution failed for application %s",
+            application_id,
+        )
         raise HTTPException(
             status_code=500,
             detail="The loan assessment could not be completed.",
         )
+
+
+@router.get(
+    "/applications/{application_id}/latest",
+    response_model=AssessmentDetailResponse,
+    summary="Get the latest assessment for an application",
+)
+def get_latest_assessment(application_id: str):
+    result = assessment_repository.get_latest(application_id)
+
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail="No assessment has been generated for this application.",
+        )
+
+    return AssessmentDetailResponse(**result)
+
+
+@router.post(
+    "/{assessment_id}/review",
+    response_model=AssessmentReviewResponse,
+    summary="Record a human review",
+)
+def create_assessment_review(
+    assessment_id: str,
+    request: AssessmentReviewRequest,
+):
+    result = assessment_repository.create_review(
+        assessment_id=assessment_id,
+        reviewer_name=request.reviewer_name,
+        decision=request.decision,
+        comments=request.comments,
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Assessment was not found.",
+        )
+
+    return AssessmentReviewResponse(**result)

@@ -4,7 +4,7 @@ export type ApplicationStatus =
   | 'Ready for Decision'
   | 'Completed'
 
-export type RiskLevel = 'Low' | 'Medium' | 'High'
+export type RiskLevel = 'Unassessed' | 'Low' | 'Medium' | 'High'
 
 export interface LoanApplication {
   id: string

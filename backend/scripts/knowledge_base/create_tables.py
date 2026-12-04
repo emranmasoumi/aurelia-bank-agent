@@ -8,7 +8,26 @@ from sqlalchemy import create_engine, text
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(BACKEND_DIR))
 
-from app.rag.database import Base, KnowledgeDocument, KnowledgeChunk  # noqa: E402
+from app.rag.database import Base  # noqa: E402
+from app.models.assessment import LoanAssessment, LoanReview  # noqa: E402, F401
+from app.models.banking import (  # noqa: E402, F401
+    Customer,
+    CustomerLoanApplication,
+    BankAccount,
+    BankTransaction,
+)
+
+
+EXPECTED_TABLES = [
+    "knowledge_documents",
+    "knowledge_chunks",
+    "customers",
+    "loan_applications",
+    "bank_accounts",
+    "bank_transactions",
+    "loan_assessments",
+    "loan_reviews",
+]
 
 
 def main():
@@ -29,22 +48,19 @@ def main():
                     SELECT tablename
                     FROM pg_tables
                     WHERE schemaname = 'public'
-                      AND tablename IN (
-                          'knowledge_documents',
-                          'knowledge_chunks'
-                      )
                     ORDER BY tablename
                 """)
             ).scalars().all()
 
         print("Database tables created/verified:")
-        for table in tables:
-            print(f" - {table}")
 
-        if len(tables) != 2:
-            raise RuntimeError("Not all expected tables were created.")
+        for table in EXPECTED_TABLES:
+            if table in tables:
+                print(f" - {table}: OK")
+            else:
+                raise RuntimeError(f"Expected table is missing: {table}")
 
-        print("Schema initialization: PASSED")
+        print("\nSchema initialization: PASSED")
 
     finally:
         engine.dispose()

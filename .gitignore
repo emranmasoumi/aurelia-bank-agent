@@ -40,3 +40,6 @@ data/temp/
 # Python coverage
 .coverage
 htmlcov/
+
+# Generated knowledge-base artifacts
+backend/knowledge_base/processed/
