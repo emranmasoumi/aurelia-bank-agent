@@ -13,6 +13,10 @@ class LoanAssessmentState(TypedDict, total=False):
     dti_ratio: float
 
     policy_context: list[str]
+    policy_sources: list[dict[str, Any]]
+    policy_retrieval_status: str
+    policy_retrieval_error: str
+
     assessment: dict[str, Any]
     report: str
     report_source: str

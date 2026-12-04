@@ -9,50 +9,77 @@ llm:
   max_output_tokens: 4096
   timeout: 60
   max_retries: 1
-
-  # Prevent accidental use of paid providers.
   allow_paid_models: false
-
 fallback_llm:
   enabled: false
   provider: groq
   model: openai/gpt-oss-20b
-
 embeddings:
   provider: google
   model: gemini-embedding-001
-  enabled: false
-
+  enabled: true
+  output_dimensionality: 768
+  document_task_type: RETRIEVAL_DOCUMENT
+  query_task_type: RETRIEVAL_QUERY
+  batch_size: 5
+  max_retries: 0
 vision:
   provider: google
   model: gemini-3.1-flash-lite
   enabled: false
-
 documents:
   parser: docling
-  ocr_enabled: true
   max_file_size_mb: 20
   supported_formats:
-    - pdf
-    - png
-    - jpg
-    - jpeg
-
+  - pdf
+  - png
+  - jpg
+  - jpeg
 vectorstore:
   provider: postgresql
   driver: pgvector
   collection_name: loan_knowledge
   enabled: false
-
 retrieval:
   top_k: 5
   score_threshold: 0.3
-
 rag:
   enabled: false
   include_sources: true
   max_context_tokens: 6000
-
 logging:
   level: INFO
   log_llm_requests: false
+docling:
+  enabled: true
+  pipeline: native
+  accelerator:
+    device: cpu
+    num_threads: 2
+  ocr:
+    enabled: false
+    engine: rapidocr
+    languages:
+    - en
+  table_structure:
+    enabled: true
+    mode: accurate
+  processing:
+    document_timeout_seconds: 180
+    layout_batch_size: 1
+    table_batch_size: 1
+    ocr_batch_size: 1
+  native:
+    parser_threads: 2
+    generate_page_images: false
+    generate_picture_images: false
+  export:
+    markdown: true
+    json: true
+chunking:
+  strategy: semantic_page_aware
+  chunk_size_tokens: 400
+  chunk_overlap_tokens: 50
+  minimum_chunk_tokens: 80
+  preserve_page_boundaries: true
+  preserve_section_context: true

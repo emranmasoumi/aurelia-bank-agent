@@ -2,6 +2,7 @@
 from typing import Any
 
 from app.agents.loan_assessment.state import LoanAssessmentState
+from app.rag.retrieval.service import SemanticRetriever
 
 
 def intake_node(state: LoanAssessmentState) -> dict[str, Any]:
@@ -61,6 +62,100 @@ def document_check_node(state: LoanAssessmentState) -> dict[str, Any]:
     return {"missing_documents": missing}
 
 
+def policy_retrieval_node(
+    state: LoanAssessmentState,
+) -> dict[str, Any]:
+    """
+    Retrieve general demo-policy context without sending applicant data
+    to the external embedding provider.
+    """
+
+    # Invalid application data should not trigger an external embedding call.
+    if state.get("errors"):
+        return {
+            "policy_context": [],
+            "policy_sources": [],
+            "policy_retrieval_status": "skipped_invalid_input",
+            "policy_retrieval_error": "",
+        }
+
+    # Keep this query generic: never include names, account details,
+    # income, debts, requested amounts, or other applicant-specific data.
+    query = (
+        "Personal loan credit policy: affordability assessment, "
+        "debt-to-income calculation, required supporting documents, "
+        "income and employment assessment, risk indicators, "
+        "missing information, and mandatory human review."
+    )
+
+    retriever = None
+
+    try:
+        retriever = SemanticRetriever()
+        results = retriever.search(query, top_k=5)
+
+        if not results:
+            return {
+                "policy_context": [],
+                "policy_sources": [],
+                "policy_retrieval_status": "no_results",
+                "policy_retrieval_error": "",
+            }
+
+        policy_context = []
+        policy_sources = []
+
+        for result in results:
+            source = result["source"]
+
+            policy_context.append(
+                f"[Source: {source['title']} | "
+                f"Document ID: {source['document_id']} | "
+                f"Version: {source['version']} | "
+                f"Status: {source['status']} | "
+                f"Page: {source['page']} | "
+                f"Section: {source['section']}]\n"
+                f"{result['content']}"
+            )
+
+            policy_sources.append({
+                "document_id": source["document_id"],
+                "title": source["title"],
+                "version": source["version"],
+                "status": source["status"],
+                "source_type": source["source_type"],
+                "page": source["page"],
+                "section": source["section"],
+                "chunk_id": result["chunk_id"],
+                "similarity": round(result["similarity"], 4),
+            })
+
+        return {
+            "policy_context": policy_context,
+            "policy_sources": policy_sources,
+            "policy_retrieval_status": "success",
+            "policy_retrieval_error": "",
+        }
+
+    except Exception as exc:
+        error_type = type(exc).__name__
+        print(
+            "Policy retrieval failed. Continuing without retrieved policy "
+            f"context. Error type: {error_type}"
+        )
+
+        return {
+            "policy_context": [],
+            "policy_sources": [],
+            "policy_retrieval_status": "unavailable",
+            "policy_retrieval_error": error_type,
+        }
+
+    finally:
+        if retriever is not None:
+            retriever.close()
+
+
 def financial_analysis_node(
     state: LoanAssessmentState,
 ) -> dict[str, Any]:
@@ -117,13 +212,30 @@ def _build_fallback_report(
                 "Required documents are missing: " + ", ".join(missing)
             )
 
+        retrieval_status = state.get(
+            "policy_retrieval_status", "not_run"
+        )
+
         if state.get("policy_context"):
             findings.append(
-                "Policy context was supplied and requires source-based review."
+                "Demo policy context was retrieved. Its source status and "
+                "applicability require human review; it is not an approved "
+                "or authoritative lending policy."
+            )
+        elif retrieval_status == "unavailable":
+            findings.append(
+                "Policy retrieval was unavailable. No policy-based "
+                "conclusion should be drawn from this assessment."
+            )
+        elif retrieval_status == "skipped_invalid_input":
+            findings.append(
+                "Policy retrieval was skipped because application "
+                "validation failed."
             )
         else:
             findings.append(
-                "No verified lending policy context is available."
+                "No relevant policy context was retrieved. "
+                "Policy applicability requires human review."
             )
 
         findings.append(
@@ -138,6 +250,11 @@ def _build_fallback_report(
             "missing_documents": missing,
             "human_review_required": True,
         }
+
+    assessment["policy_retrieval_status"] = state.get(
+        "policy_retrieval_status", "not_run"
+    )
+    assessment["policy_sources"] = state.get("policy_sources", [])
 
     application = state.get("application", {})
 
@@ -154,6 +271,44 @@ def _build_fallback_report(
         "",
         "Human review and final decision are required.",
     ]
+
+    policy_sources = state.get("policy_sources", [])
+    policy_context = state.get("policy_context", [])
+
+    if policy_sources:
+        report.extend([
+            "",
+            "RETRIEVED POLICY REFERENCES — DEMO / HUMAN REVIEW REQUIRED",
+            "-----------------------------------------------------------",
+        ])
+
+        for index, source in enumerate(policy_sources):
+            report.append(
+                f"[{index + 1}] {source['title']} | "
+                f"Document ID: {source['document_id']} | "
+                f"Version: {source['version']} | "
+                f"Status: {source['status']} | "
+                f"Page: {source['page']} | "
+                f"Section: {source['section']} | "
+                f"Similarity: {source['similarity']:.4f} | "
+                f"Chunk: {source['chunk_id']}"
+            )
+
+            if index < len(policy_context):
+                report.append(policy_context[index])
+
+    else:
+        report.extend([
+            "",
+            "POLICY RETRIEVAL",
+            "----------------",
+            f"Status: {state.get('policy_retrieval_status', 'not_run')}",
+        ])
+
+        if state.get("policy_retrieval_error"):
+            report.append(
+                f"Error type: {state['policy_retrieval_error']}"
+            )
 
     if assessment.get("monthly_payment") is not None:
         report.extend([
@@ -225,6 +380,17 @@ Assessment facts:
 
 Assessment status:
 {fallback["assessment"]["status"]}
+
+Retrieved policy context:
+{state.get("policy_context", [])}
+
+Policy retrieval status:
+{state.get("policy_retrieval_status", "not_run")}
+
+Treat retrieved policy excerpts as demo reference material only.
+Do not describe an under-review document as approved, authoritative,
+legally binding, or verified. The excerpts do not override the
+deterministic Python calculations or the requirement for human review.
 """
 
         response = model.invoke(prompt)
@@ -285,14 +451,16 @@ Assessment status:
 
     except Exception as exc:
         error_type = type(exc).__name__
+        error_message = str(exc)[:300]
 
         print(
             "LLM report generation failed validation or execution. "
-            f"Using Python fallback. Error type: {error_type}"
+            f"Using Python fallback. "
+            f"Error: {error_type}: {error_message}"
         )
 
         return {
             **fallback,
             "report_source": "python_fallback",
-            "report_error": error_type,
+            "report_error": f"{error_type}: {error_message}",
         }
